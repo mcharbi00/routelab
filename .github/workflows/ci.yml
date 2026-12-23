@@ -1,0 +1,24 @@
+name: Tests
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  test-rapide:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 -m unittest -v tests.test_mesurer
+
+  labo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker compose up --build --detach
+      - run: python3 -m unittest -v tests.test_labo
+      - run: python3 mesurer.py
+      - run: docker compose logs
+        if: failure()

@@ -1,0 +1,70 @@
+name: routelab
+
+# Réglages communs aux trois routeurs.
+x-routeur: &routeur
+  build: .
+  image: routelab
+  init: true
+  cap_add: [NET_ADMIN, SYS_ADMIN]  # FRR refuse de démarrer sans SYS_ADMIN
+  sysctls:
+    net.ipv4.ip_forward: 1
+  # Sans route par défaut, seul OSPF peut trouver un chemin entre les sites.
+  command: sh -c "ip route del default; /usr/lib/frr/frrinit.sh start && sleep infinity"
+
+# Réglages communs aux trois postes : tout leur trafic passe par le routeur du site.
+x-poste: &poste
+  image: routelab
+  init: true
+  cap_add: [NET_ADMIN]
+  depends_on: [brest, paris, lyon]
+
+services:
+  brest:
+    <<: *routeur
+    volumes: ["./routeurs/brest.conf:/etc/frr/frr.conf:ro"]
+    networks:
+      lan-brest: { interface_name: lan, ipv4_address: 10.1.0.2 }
+      brest-paris: { interface_name: paris, ipv4_address: 10.0.12.2 }
+      brest-lyon: { interface_name: lyon, ipv4_address: 10.0.13.2 }
+
+  paris:
+    <<: *routeur
+    volumes: ["./routeurs/paris.conf:/etc/frr/frr.conf:ro"]
+    networks:
+      lan-paris: { interface_name: lan, ipv4_address: 10.2.0.2 }
+      brest-paris: { interface_name: brest, ipv4_address: 10.0.12.3 }
+      paris-lyon: { interface_name: lyon, ipv4_address: 10.0.23.2 }
+
+  lyon:
+    <<: *routeur
+    volumes: ["./routeurs/lyon.conf:/etc/frr/frr.conf:ro"]
+    networks:
+      lan-lyon: { interface_name: lan, ipv4_address: 10.3.0.2 }
+      brest-lyon: { interface_name: brest, ipv4_address: 10.0.13.3 }
+      paris-lyon: { interface_name: paris, ipv4_address: 10.0.23.3 }
+
+  poste-brest:
+    <<: *poste
+    command: sh -c "ip route replace default via 10.1.0.2 && sleep infinity"
+    networks:
+      lan-brest: { ipv4_address: 10.1.0.10 }
+
+  poste-paris:
+    <<: *poste
+    command: sh -c "ip route replace default via 10.2.0.2 && sleep infinity"
+    networks:
+      lan-paris: { ipv4_address: 10.2.0.10 }
+
+  poste-lyon:
+    <<: *poste
+    command: sh -c "ip route replace default via 10.3.0.2 && sleep infinity"
+    networks:
+      lan-lyon: { ipv4_address: 10.3.0.10 }
+
+networks:
+  lan-brest: { ipam: { config: [{ subnet: 10.1.0.0/24 }] } }
+  lan-paris: { ipam: { config: [{ subnet: 10.2.0.0/24 }] } }
+  lan-lyon: { ipam: { config: [{ subnet: 10.3.0.0/24 }] } }
+  brest-paris: { ipam: { config: [{ subnet: 10.0.12.0/24 }] } }
+  brest-lyon: { ipam: { config: [{ subnet: 10.0.13.0/24 }] } }
+  paris-lyon: { ipam: { config: [{ subnet: 10.0.23.0/24 }] } }
